@@ -21,6 +21,10 @@ Token accounting: `tiktoken` `cl100k_base`, same encoder for every tool.
 Reproducibility verified 2026-08-06: `scan_contamination.py` run against both pinned commits
 with GitNexus 1.6.3 reproduces the published strict/broad numbers exactly.
 
+Confirmed again on 2026-12-24 with GitNexus 1.6.3. **GitNexus 1.6.4 (published 2026-05-10) and
+later do not drop these files**, so Findings 1 and 2 describe 1.6.3 only. 1.6.4 was already
+available when the original measurement was made (2026-06). See the update below.
+
 ## Finding 1 — the indexer silently drops core files
 
 `gitnexus analyze` emits `scope extraction failed for <file>` warnings and then
@@ -36,7 +40,7 @@ All dropped files are **under** the 512 KB size cap (largest: `history.py`, 167 
 / 3,405 lines). They are simply the larger / more complex modules — consistent
 with a tree-sitter scope-extraction bug, not a documented size limit. In my
 runs, **codebase-memory-mcp indexed every file on both repos** with no such
-failures (this comparison is not automated in `reproduce.sh`).
+failures (that is a statement about indexing, not about every answer; this comparison is not automated in `reproduce.sh`).
 
 ## Finding 2 — that makes impact answers provably incomplete
 
@@ -62,8 +66,8 @@ symbols with call sites in files the tool itself reported failing to parse.
 
 Hand-verified false negatives (the failure you'd actually hit):
 
-- `requests.utils.to_key_val_list` → GitNexus: **risk=LOW, 1 caller (`utils.py`)**.
-  Reality: also called in `models.py` and `sessions.py` (library core). Note this
+- `requests.utils.to_key_val_list` → GitNexus: **risk=LOW, 0 callers**.
+  Reality: called in `models.py` and `sessions.py` (library core). Note this
   symbol is *defined* in a dropped file (broad tier) — and the tool still answered
   rather than failing loudly, which is why the broad tier is worth reporting.
 - `requests.adapters.HTTPAdapter` → GitNexus omits its use in `sessions.py`.
@@ -77,6 +81,36 @@ missed. It correctly stays **silent** on the 30–55% of symbols with no gap
 `ConfigMgr`) and fires precisely on the affected ones. Cost: a few hundred
 tokens per query (grep output + graph output).
 
+## Update 2026-12-24: later versions
+
+The scan above reads the indexer's own log, so it cannot tell a fixed version from one that
+merely stopped logging. `compare_answers.py` checks the answers instead: it finds direct callers
+with Python's `ast` and counts symbols whose answer omits a caller in another file. The
+denominators differ from Finding 2, so the two sets of numbers must not be mixed.
+
+| GitNexus | requests | yfinance | `to_key_val_list` |
+|---|---|---|---|
+| 1.6.3 | 54 / 89 (2 explicit errors) | 35 / 87 (4 explicit errors) | risk=LOW, 0 callers |
+| 1.6.12 | 0 / 89 | 1 / 87 (3 explicit errors) | risk=CRITICAL, 3 direct callers |
+
+- **Remaining omission.** For `yfinance.utils.get_yf_logger`, 1.6.12 omits
+  `yfinance/domain/market.py` and labels the answer `epistemic: exact`. That file reaches the
+  module through a sibling: `from ..data import utils`. codebase-memory-mcp 0.13.0 omits the same
+  caller. `impact-audited` reports it as missing.
+- **Truncated pipes.** GitNexus 1.6.12 can cut output at 65,536 bytes when stdout is a pipe, with
+  exit code 0. `--graph-format gitnexus` treats this as a backend failure; `compare_answers.py`
+  writes to a file to avoid it.
+- **Limits.** Same two repos and one language. A caller counts as reported if its file appears at
+  any depth, so over-reporting is not measured. codebase-memory-mcp was spot-checked on four
+  symbols only.
+
+### Correction
+
+Earlier versions of this file said GitNexus reported "1 caller (`utils.py`)" for
+`to_key_val_list`. The correct figure is 0. GitNexus prints the location of the queried symbol,
+and `impact-audited` before 0.3.0 counted that location as a caller. The 28/56 and 7/59 figures
+do not depend on that parsing and are unchanged.
+
 ## Honest limitations
 
 - Two repos, one language, one question type (direct-caller impact). A probe with
@@ -85,8 +119,8 @@ tokens per query (grep output + graph output).
   inflated the headline numbers (requests 70%, yfinance 45%). The current
   two-tier numbers exclude definition lines; the correction is kept here for
   transparency.
-- Tool versions GitNexus 1.6.3 / codebase-memory-mcp 0.8.1 (2026-06). May be fixed
-  upstream — the transferable result is the *pattern*, not a verdict on a product.
+- Tool versions GitNexus 1.6.3 / codebase-memory-mcp 0.8.1 (2026-06). The dropped
+  files are fixed upstream since 1.6.4 — the transferable result is the *pattern*, not a verdict on a product.
 - grep covers direct callers only, not transitive impact and not semantic queries.
 - The aggregate percentages are the share of symbols whose impact answer must be
   incomplete; they are not a claim about any single query's severity.
@@ -146,4 +180,11 @@ command in trusted repository or organization CI configuration.
 bash reproduce.sh          # clones both repos, indexes with GitNexus, runs the scan
 ```
 
-Requires `gitnexus` (`npm i -g gitnexus`) and `git` on PATH.
+Requires `gitnexus` (`npm i -g gitnexus@1.6.3`) and `git` on PATH.
+
+To check the answers of any version, index a repo and run:
+
+```bash
+python compare_answers.py repos/requests src --graph-repo bench-requests
+python compare_answers.py repos/yfinance yfinance --graph-repo bench-yfinance
+```

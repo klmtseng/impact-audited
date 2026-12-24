@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **Benchmark correction:** GitNexus 1.6.3 reported 0 callers for `to_key_val_list`, not 1. The
+  published figure counted the symbol's own location, a parsing error fixed in 0.3.0.
+
+### Added
+
+- `benchmark/compare_answers.py` and results for GitNexus 1.6.12. The dropped-file problem is
+  fixed upstream since 1.6.4; one omission remains.
+
 ## [0.3.0] — 2026-10-20
 
 ### Upgrade note
