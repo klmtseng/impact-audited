@@ -15,7 +15,7 @@ Code-intelligence tools -- knowledge-graph indexers, LSP-backed "blast radius"
 analyzers, MCP servers that give AI agents a map of your codebase -- answer
 *"what breaks if I change this function?"*. But if the indexer silently drops a
 source file, every dependency edge through that file disappears. You get *"low
-risk, only one caller"* when the symbol is used across the core of your codebase.
+risk, no callers"* when the symbol is used across the core of your codebase.
 
 When a file fails to parse or index, the indexer typically logs a warning and
 continues. The file and its edges are absent from the graph. Every subsequent
@@ -88,11 +88,13 @@ GitNexus 1.6.3 over two Python libraries, checked against a deterministic lexica
 | [`psf/requests`](https://github.com/psf/requests) | `models.py`, `sessions.py`, `utils.py` | **50%** (28/56) / 64% |
 | [`ranaroussi/yfinance`](https://github.com/ranaroussi/yfinance) | `const.py`, `scrapers/history.py`, `scrapers/quote.py`, `utils.py` | **12%** (7/59) / 39% |
 
-codebase-memory-mcp 0.8.1 had no such gap on either repo. The problem isn't all graph
+codebase-memory-mcp 0.8.1 dropped no files on either repo. The problem isn't all graph
 tools -- it's that some skip files silently and you usually can't tell which.
 Full method: [`benchmark/RESULTS.md`](benchmark/RESULTS.md).
 
-These numbers are for the tool versions tested and may already be fixed upstream.
+**Fixed upstream:** GitNexus 1.6.4 (2026-05-10) and later no longer drop these files. One
+smaller omission remains in 1.6.12, and codebase-memory-mcp 0.13.0 misses the same caller; see
+the [2026-12-24 update](benchmark/RESULTS.md#update-2026-12-24-later-versions).
 The transferable result is the verification pattern, not a verdict on a product.
 
 ## Quick Start
